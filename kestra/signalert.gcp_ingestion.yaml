@@ -1,0 +1,76 @@
+
+id: gcp_ingestion
+namespace: signalert
+
+inputs:
+  - id: cybersecurity
+    type: FILE
+ 
+  - id: abuse_blacklist
+    type: FILE
+    
+tasks:
+  - id: upload_cybersecurity
+    type: io.kestra.plugin.gcp.gcs.Upload
+    from: "{{ inputs.cybersecurity }}"
+    to: "gs://{{ kv('GCP_BUCKET_NAME') }}/raw/cybersecurity.csv"
+    projectId: "{{ kv('GCP_PROJECT_ID') }}"
+    serviceAccount: "{{ kv('GCP_CREDS') }}"
+    
+  - id: upload_abuse_blacklist
+    type: io.kestra.plugin.gcp.gcs.Upload
+    from: "{{ inputs.abuse_blacklist }}"
+    to: "gs://{{ kv('GCP_BUCKET_NAME') }}/raw/abuse_blacklist.csv"
+    projectId: "{{ kv('GCP_PROJECT_ID') }}"
+    serviceAccount: "{{ kv('GCP_CREDS') }}"
+
+  - id: load_cybersecurity_to_bigquery
+    type: io.kestra.plugin.gcp.bigquery.LoadFromGcs
+    # Directly load from GCS URI
+    from: 
+      - "gs://de-signalert/raw/cybersecurity.csv"
+    destinationTable: "{{ kv('GCP_PROJECT_ID') }}.{{ kv('GCP_DATASET') }}.cybersecurity"
+    format: CSV
+    autodetect: false
+    csvOptions:
+      fieldDelimiter: ","
+      skipLeadingRows: 1
+    schema:
+      fields:
+        - {name: timestamp, type: TIMESTAMP}
+        - {name: src_ip, type: STRING}
+        - {name: dst_ip, type: STRING}
+        - {name: src_port, type: INT64}
+        - {name: dst_port, type: INT64}
+        - {name: protocol, type: STRING}
+        - {name: bytes_sent, type: INT64}
+        - {name: bytes_received, type: INT64}
+        - {name: user_agent, type: STRING}
+        - {name: url, type: STRING}
+        - {name: is_internal_traffic, type: BOOL}
+        - {name: label, type: INT64}
+        - {name: attack_type, type: STRING}
+    projectId: "{{ kv('GCP_PROJECT_ID') }}"
+    serviceAccount: "{{ kv('GCP_CREDS') }}"
+ 
+  - id: load_abuse_blacklist_to_bigquery
+    type: io.kestra.plugin.gcp.bigquery.LoadFromGcs
+    # Directly load from GCS URI
+    from: 
+      - "gs://de-signalert/raw/abuse_blacklist.csv"
+    destinationTable: "{{ kv('GCP_PROJECT_ID') }}.{{ kv('GCP_DATASET') }}.abuse_blacklist"
+    format: CSV
+    autodetect: false
+    csvOptions:
+      fieldDelimiter: ","
+      skipLeadingRows: 1
+    schema:
+      fields:
+        - {name: ip_address, type: STRING}
+        - {name: abuse_score, type: INT64}
+        - {name: country_code, type: STRING}
+        - {name: last_reported_at, type: TIMESTAMP}
+        - {name: date, type: TIMESTAMP}
+    projectId: "{{ kv('GCP_PROJECT_ID') }}"
+    serviceAccount: "{{ kv('GCP_CREDS') }}"
+    

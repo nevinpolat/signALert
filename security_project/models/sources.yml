@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: cyber_security                   # This is the project in BigQuery
+    database: project_id                  # Your BigQuery Project ID
+    schema: dataset_id                  # Your BigQuery Dataset ID (same as the 'dataset' in your dbt_profile)
+    description: "Source data for cybersecurity and threat intelligence"
+    tables:
+      - name: abuse_blacklist               # Table containing blacklist data
+        description: "This table contains the abuse blacklist data."
+        
+      - name: cybersecurity                 # Table containing cybersecurity events and activity
+        description: "This table contains cybersecurity events like attacks and network activity."
+
+      - name: enriched_threat_intel         # Table containing enriched threat intelligence data
+        description: "This table contains the enriched threat intelligence data."

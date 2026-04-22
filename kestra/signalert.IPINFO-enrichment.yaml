@@ -1,0 +1,99 @@
+id: IPINFO-enrichment
+namespace: signalert
+
+inputs:
+  - id: scan_day
+    type: INT
+
+variables:
+  serviceAccountKey: "{{ kv('GCP_CREDS') }}"
+  project_id: "{{ kv('GCP_PROJECT_ID') }}"
+  dataset: "{{ kv('GCP_DATASET') }}"
+  ipinfo_api_token: "{{ kv('IPINFO_API_KEY') }}"
+
+tasks:
+  - id: extract_ips
+    type: io.kestra.plugin.gcp.bigquery.Query
+    serviceAccount: "{{ render(vars.serviceAccountKey) }}"
+    fetchType: FETCH
+    sql: |
+      SELECT *
+      FROM `{{ render(vars.project_id) }}.{{ render(vars.dataset) }}.threat_intel_final`
+      WHERE scan_day = {{ inputs.scan_day }}
+
+  - id: ipinfo_enrichment
+    type: io.kestra.plugin.scripts.python.Script
+    containerImage: python:3.11-slim
+    beforeCommands:
+      - pip install requests
+    env:
+      IPINFO_TOKEN: "{{ render(vars.ipinfo_api_token) }}"
+    inputFiles:
+      data.json: "{{ outputs.extract_ips.rows }}"
+    script: |
+      import json
+      import requests
+      import csv
+      import os
+
+      token = os.environ.get("IPINFO_TOKEN")
+      
+      with open("data.json", "r") as file:
+          data = json.load(file)
+
+      with open('enriched_data.csv', 'w', newline='') as csvfile:
+          # Match the BigQuery Load schema exactly
+          fieldnames = [
+              'ip', 'risk_score', 'initial_abuse_score', 'source_data', 
+              'scan_day', 'hostname', 'city', 'region', 'country', 
+              'loc', 'org', 'postal', 'timezone', 'anycast'
+          ]
+          writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+          writer.writeheader()
+
+          for row in data:
+              ip = row["ip"]
+              enriched_row = {k: row.get(k, "") for k in ['ip', 'risk_score', 'initial_abuse_score', 'source_data', 'scan_day']}
+              
+              try:
+                  resp = requests.get(f"https://ipinfo.io/{ip}/json?token={token}")
+                  if resp.status_code == 200:
+                      api_data = resp.json()
+                      # Merge API data into our row dictionary
+                      for field in fieldnames[5:]: # Enriched columns start at index 5
+                          enriched_row[field] = api_data.get(field, "")
+                      writer.writerow(enriched_row)
+                  else:
+                      print(f"API fail for {ip}: {resp.status_code}")
+              except Exception as e:
+                  print(f"Error for {ip}: {e}")
+    outputFiles:
+      - enriched_data.csv
+
+  - id: load_bigquery
+    type: io.kestra.plugin.gcp.bigquery.Load
+    serviceAccount: "{{ render(vars.serviceAccountKey) }}"
+    from: "{{ outputs.ipinfo_enrichment.outputFiles['enriched_data.csv'] }}"
+    destinationTable: "{{ render(vars.project_id) }}.{{ render(vars.dataset) }}.enriched_threat_intel"
+    format: CSV
+    csvOptions:
+      fieldDelimiter: ","
+      skipLeadingRows: 1
+    writeDisposition: WRITE_APPEND
+    # Schema must match the CSV column order and presence
+    schema:
+      fields:
+        - {name: ip, type: STRING}
+        - {name: risk_score, type: FLOAT64}
+        - {name: initial_abuse_score, type: FLOAT64}
+        - {name: source_data, type: STRING}
+        - {name: scan_day, type: INT64}
+        - {name: hostname, type: STRING}
+        - {name: city, type: STRING}
+        - {name: region, type: STRING}
+        - {name: country, type: STRING}
+        - {name: loc, type: STRING}
+        - {name: org, type: STRING}
+        - {name: postal, type: STRING}
+        - {name: timezone, type: STRING}
+        - {name: anycast, type: STRING}

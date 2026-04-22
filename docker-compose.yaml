@@ -1,0 +1,54 @@
+services:
+  kestra:
+    image: kestra/kestra:v1.1
+    user: "root"
+    command: server local
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Added ./ to ensure it treats it as a host file
+      - ./$GCP_KEY_PATH:/app/google-credentials.json:ro
+    environment:
+      # Explicitly pointing to the mount point
+      GOOGLE_APPLICATION_CREDENTIALS: /app/google-credentials.json
+      KESTRA_CONFIGURATION: |
+        kestra:
+          storage:
+            type: local
+            local:
+              base-path: /app/storage
+          queue:
+            type: in-memory
+          repository:
+            type: h2
+          server:
+            basicAuth:
+              username: "admin@kestra.io"
+              password: "Admin1234!"
+          variables:
+            defaults:
+              project_id: "${GCP_PROJECT_ID}"
+              location: "${GCP_LOCATION}"
+              bucket: "${GCP_BUCKET_NAME}"
+              dataset: "${GCP_DATASET}"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  streamlit:
+    build: .
+    container_name: streamlit_app
+
+    volumes:
+      - .:/app
+      - ./$GCP_KEY_PATH:/app/google-credentials.json:ro
+
+    env_file:
+      - .env
+
+    environment:
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/google-credentials.json
+
+    ports:
+      - "8501:8501"
+
+    restart: unless-stopped
