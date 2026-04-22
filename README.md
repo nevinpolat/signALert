@@ -348,7 +348,7 @@ Sign up for free tiers:
 ## 5. Cloning the Repository
 
 ```bash
-git clone <repository_link_here>
+git clone https://github.com/nevinpolat/signALert.git
 cd SignALert
 ```
 
@@ -357,7 +357,7 @@ cd SignALert
 ## 6. Local Environment Setup (Python & UV)
 
 ```bash
-cd dashboard
+
 uv sync
 ```
 
@@ -411,7 +411,7 @@ docker ps
 
 1. Open Kestra UI
 2. Import flows from `/kestra`
-3. Run:
+3. Execute:
 
 **`ingest_and_enrich`**
 
@@ -439,21 +439,30 @@ dbt run --select final_threat_intelligence
 
 ## Step D: Launch Dashboard
 
+
+## 🐳 Docker (Recommended)
+The dashboard should open automatically.  
+If not, open:
+http://localhost:8501
+
+
+---
+
+## 🧪 Local (uv)
+
 ```bash
-cd dashboard
-streamlit run App.py
+uv sync
+streamlit run app.py
+```
+or
+```bash
 uv run streamlit run App.py
 ```
 
 ---
 
 # 📊 Streamlit Dashboard
-Dashboard outputs. 
 
-## Data Cleaning 
-![Data Cleaning Example](1-3.png)
-
-![alt text](1-1.png)
 ---
 # 📊 1. KPI PANEL (Top Metrics)
 ![alt text](image-1.png)
